@@ -15,7 +15,7 @@ type tvosDevice struct {
 	ready    bool // connected and so preferred over others
 }
 
-// installToTVOS installs the app on a paired Apple TV or a Apple TV simulator where it is also started.
+// installToTVOS installs the app on a paired Apple TV or an Apple TV simulator.
 func (i *Installer) installToTVOS(target string, simulator bool) error {
 	find, install := findTVOSDevice, []string{"devicectl", "device", "install", "app", "--device"}
 	if simulator {
@@ -31,13 +31,6 @@ func (i *Installer) installToTVOS(target string, simulator bool) error {
 	}
 	if out, err := runXcrun(append(install, device.id, target)...); err != nil {
 		return fmt.Errorf("failed to install on %s: %w\n%s", device.name, err, out)
-	}
-
-	if !simulator {
-		return nil // an Apple TV may be asleep, where apps cannot be started
-	}
-	if out, err := runXcrun("simctl", "launch", device.id, i.Packager.AppID); err != nil {
-		return fmt.Errorf("failed to start on %s: %w\n%s", device.name, err, out)
 	}
 	return nil
 }
