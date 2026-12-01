@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -353,7 +352,9 @@ func (i *Installer) installIOS() error {
 	case "iossimulator":
 		return i.installToIOSSimulator(target)
 	case goos.TVOS:
-		return i.installToTVOS(target)
+		return i.installToTVOS(target, false)
+	case "tvossimulator":
+		return i.installToTVOS(target, true)
 	default:
 		return fmt.Errorf("unsupported install target: %s", target)
 	}
@@ -388,91 +389,6 @@ func (i *Installer) validate() error {
 	i.Packager.tags = i.tags
 	i.Packager.verbose = i.verbose
 	return i.Packager.validate()
-}
-
-// installToTVOS installs the app on a paired Apple TV, there is no cable to
-// connect so the device is found over the network by XCode's devicectl.
-func (i *Installer) installToTVOS(target string) error {
-	device, name, err := findTVOSDevice()
-	if err != nil {
-		return err
-	}
-	if i.verbose {
-		fmt.Println("Installing", target, "on", name)
-	}
-
-	cmd := exec.Command("xcrun", "devicectl", "device", "install", "app", "--device", device, target)
-	if i.verbose {
-		cmd.Stderr = os.Stderr
-		cmd.Stdout = os.Stdout
-	}
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to install on %s: %w", name, err)
-	}
-	return nil
-}
-
-// findTVOSDevice returns the identifier and name of the Apple TV to install on.
-// This is the first one that is paired with this computer, preferring one that is connected.
-func findTVOSDevice() (id, name string, err error) {
-	list, err := os.CreateTemp("", "fyne-devices-*.json")
-	if err != nil {
-		return "", "", err
-	}
-	_ = list.Close()
-	defer os.Remove(list.Name())
-
-	if out, err := exec.Command("xcrun", "devicectl", "list", "devices", "--json-output", list.Name()).CombinedOutput(); err != nil {
-		return "", "", fmt.Errorf("failed to list devices: %w\n%s", err, out)
-	}
-	data, err := os.ReadFile(list.Name())
-	if err != nil {
-		return "", "", err
-	}
-
-	return parseTVOSDevice(data)
-}
-
-func parseTVOSDevice(data []byte) (id, name string, err error) {
-	var devices struct {
-		Result struct {
-			Devices []struct {
-				Identifier           string
-				ConnectionProperties struct {
-					PairingState string
-					TunnelState  string
-				}
-				DeviceProperties struct {
-					Name string
-				}
-				HardwareProperties struct {
-					Platform string
-					Reality  string
-				}
-			}
-		}
-	}
-	if err := json.Unmarshal(data, &devices); err != nil {
-		return "", "", fmt.Errorf("failed to read device list: %w", err)
-	}
-
-	for _, d := range devices.Result.Devices {
-		if d.HardwareProperties.Platform != "tvOS" || d.HardwareProperties.Reality != "physical" ||
-			d.ConnectionProperties.PairingState != "paired" {
-			continue
-		}
-
-		if d.ConnectionProperties.TunnelState == "connected" {
-			return d.Identifier, d.DeviceProperties.Name, nil
-		}
-		if id == "" {
-			id, name = d.Identifier, d.DeviceProperties.Name
-		}
-	}
-	if id == "" {
-		return "", "", errors.New("no paired Apple TV found, pair one in the XCode \"Devices and Simulators\" window")
-	}
-	return id, name, nil
 }
 
 func (i *Installer) installToIOSSimulator(target string) error {

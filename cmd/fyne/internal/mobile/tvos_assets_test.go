@@ -30,8 +30,8 @@ func readTestPNG(t *testing.T, path string) image.Image {
 	t.Helper()
 	in, err := os.Open(path)
 	require.NoError(t, err)
-	defer in.Close()
 	img, err := png.Decode(in)
+	require.NoError(t, in.Close())
 	require.NoError(t, err)
 	return img
 }

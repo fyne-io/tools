@@ -35,9 +35,9 @@ func IsIOS(os string) bool {
 	return strings.HasPrefix(os, "ios")
 }
 
-// IsTVOS returns true if the given os parameter represents the tvOS (Apple TV) target.
+// IsTVOS returns true if the given os parameter represents one of the tvOS (Apple TV) targets (tvos, tvossimulator)
 func IsTVOS(os string) bool {
-	return os == TVOS
+	return strings.HasPrefix(os, "tvos")
 }
 
 // IsIOSLike returns true if the given os parameter represents a target that is

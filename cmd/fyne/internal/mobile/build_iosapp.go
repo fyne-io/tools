@@ -63,7 +63,7 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		projData.Certificate = "iPhone Developer"
 		projData.Type = "Auto"
 	}
-	if tv && (profile == "" || profile == defaultIOSProfile) {
+	if buildTarget == goos.TVOS && (profile == "" || profile == defaultIOSProfile) {
 		// The default profile is for iOS, so unless one was chosen let XCode manage the
 		// signing. It needs to be asked to, an empty identity means do not sign.
 		projData.Certificate = "Apple Development"
@@ -212,7 +212,7 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 
 	// Use codesign to remove the codesign certificate for the built application
 	// so that it can run in iOS simulator.
-	if buildTarget == "iossimulator" {
+	if buildTarget == "iossimulator" || buildTarget == "tvossimulator" {
 		if out, err := exec.Command("codesign", "--force", "--sign", "-", buildO).CombinedOutput(); err != nil {
 			printcmd("codesign --force --sign --keychain %s\n%s", buildO, out)
 			return nil, err

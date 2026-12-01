@@ -376,8 +376,11 @@ func parseBuildTarget(buildTarget string) (os string, archs []string, _ error) {
 		if !goos.IsAndroid(osarch[0]) && !goos.IsIOSLike(osarch[0]) {
 			return "", nil, errors.New(`unsupported os`)
 		}
-		if osarch[0] == "iossimulator" {
+		switch osarch[0] { // a simulator is a build target of the OS
+		case "iossimulator":
 			osarch[0] = goos.IOS
+		case "tvossimulator":
+			osarch[0] = goos.TVOS
 		}
 
 		if i == 0 {
@@ -423,6 +426,10 @@ func parseBuildTarget(buildTarget string) (os string, archs []string, _ error) {
 		targetOS = goos.Darwin
 	}
 
+	if buildTarget == "tvossimulator" {
+		// like iossimulator below, the arch depends on the host arch.
+		allArchs[os] = []string{runtime.GOARCH}
+	}
 	if buildTarget == "iossimulator" {
 		if before116 {
 			// If the build target is iossimulator, and the go distribution also before
