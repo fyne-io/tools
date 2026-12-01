@@ -20,14 +20,16 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"fyne.io/tools/cmd/fyne/internal/goos"
 	"fyne.io/tools/cmd/fyne/internal/metadata"
 	"fyne.io/tools/cmd/fyne/internal/util"
 )
 
 func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 	appName, version string, build int, release bool, cert, profile string,
-	capabilities metadata.Capabilities,
+	capabilities metadata.Capabilities, icon string, splash *metadata.Splash,
 ) (map[string]bool, error) {
+	tv := goos.IsTVOS(buildTarget)
 	src := pkg.PkgPath
 	buildO = rfc1034Label(appName) + ".app"
 	// Detect the team ID
@@ -45,10 +47,28 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		Profile:        profile,
 		TeamID:         teamID,
 		Type:           "Manual",
+
+		SDK:          "iphoneos",
+		DeviceFamily: "1,2",
+		AppIcon:      "AppIcon",
+	}
+	if tv {
+		projData.TV = true
+		projData.SDK = "appletvos"
+		projData.DeviceFamily = "3"
+		projData.AppIcon = tvosBrandAssets
+		projData.MinVersion = buildIOSVersion
 	}
 	if profile == "" {
 		projData.Certificate = "iPhone Developer"
 		projData.Type = "Auto"
+	}
+	if tv && (profile == "" || profile == defaultIOSProfile) {
+		// The default profile is for iOS, so unless one was chosen let XCode manage the
+		// signing. It needs to be asked to, an empty identity means do not sign.
+		projData.Certificate = "Apple Development"
+		projData.Profile = ""
+		projData.Type = "Automatic"
 	}
 	if err := projPbxprojTmpl.Execute(projPbxproj, projData); err != nil {
 		return nil, err
@@ -61,7 +81,8 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		Name:     name,
 		Version:  version,
 		Build:    build,
-		Legacy:   len(allArchs["ios"]) > 2,
+		Legacy:   len(allArchs["ios"]) > 2 && !tv,
+		TV:       tv,
 
 		Microphone:      capabilities.Microphone,
 		MicrophoneUsage: capabilities.MicrophoneUsageText(name),
@@ -75,7 +96,12 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 	}{
 		{tmpdir + "/main.xcodeproj/project.pbxproj", projPbxproj.Bytes()},
 		{tmpdir + "/main/Info.plist", infoplist.Bytes()},
-		{tmpdir + "/main/Images.xcassets/AppIcon.appiconset/Contents.json", []byte(contentsJSON)},
+	}
+	if !tv {
+		files = append(files, struct {
+			name     string
+			contents []byte
+		}{tmpdir + "/main/Images.xcassets/AppIcon.appiconset/Contents.json", []byte(contentsJSON)})
 	}
 
 	for _, file := range files {
@@ -128,6 +154,17 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		return nil, err
 	}
 
+	if tv && !buildN {
+		// The icons of a tvOS app are compiled by XCode so that they are part of the signed app.
+		background := ""
+		if splash != nil {
+			background = splash.Background
+		}
+		if err := writeTVOSAssets(filepath.Join(tmpdir, "main", "Images.xcassets"), icon, background); err != nil {
+			return nil, fmt.Errorf("failed to create tvOS icons: %w", err)
+		}
+	}
+
 	// Build and move the release build to the output directory.
 	cmdStrings := []string{
 		"xcodebuild",
@@ -156,8 +193,9 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		n = path.Base(n)
 		buildO = n + ".app"
 	}
+	builtApp := tmpdir + "/build/Release-" + projData.SDK + "/main.app"
 	if buildX {
-		printcmd("mv %s %s", tmpdir+"/build/Release-iphoneos/main.app", buildO)
+		printcmd("mv %s %s", builtApp, buildO)
 	}
 	if buildVerbose {
 		printcmd("Packaging %s", buildO)
@@ -167,7 +205,7 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		if err := os.RemoveAll(buildO); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(tmpdir+"/build/Release-iphoneos/main.app", buildO); err != nil {
+		if err := os.Rename(builtApp, buildO); err != nil {
 			return nil, err
 		}
 	}
@@ -293,6 +331,7 @@ type infoplistTmplData struct {
 	Version  string
 	Build    int
 	Legacy   bool
+	TV       bool
 
 	Microphone      bool
 	MicrophoneUsage string
@@ -320,6 +359,7 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
   <string>????</string>
   <key>CFBundleVersion</key>
   <string>{{.Build}}</string>
+{{- if not .TV}}
   <key>CFBundleIcons</key>
   <dict>
     <key>CFBundlePrimaryIcon</key>
@@ -347,6 +387,7 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
   </dict>
   <key>CFBundleIconName</key>
   <string>AppIcon</string>
+{{- end}}
 {{- if .Microphone}}
   <key>NSMicrophoneUsageDescription</key>
   <string>{{html .MicrophoneUsage}}</string>
@@ -370,8 +411,10 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
       </array>
     </dict>
   </dict>
+{{- if not .TV}}
   <key>UILaunchStoryboardName</key>
   <string>LaunchScreen</string>
+{{- end}}
   <key>UIRequiredDeviceCapabilities</key>
   <array>
 {{ if .Legacy }}
@@ -380,6 +423,7 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
     <string>arm64</string>
 {{ end }}
   </array>
+{{- if not .TV}}
   <key>UIRequiresFullScreen</key>
   <true/>
   <key>UISupportedInterfaceOrientations</key>
@@ -395,9 +439,13 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
     <string>UIInterfaceOrientationLandscapeLeft</string>
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
+{{- end}}
 </dict>
 </plist>
 `))
+
+// defaultIOSProfile is the provisioning profile used when the --profile parameter is not set.
+const defaultIOSProfile = "XCWildcard"
 
 type projPbxprojTmplData struct {
 	BitcodeEnabled bool
@@ -406,6 +454,12 @@ type projPbxprojTmplData struct {
 	Profile        string
 	TeamID, Type   string
 	Debug          bool
+
+	TV           bool   // building for tvOS
+	SDK          string // iphoneos or appletvos
+	DeviceFamily string
+	AppIcon      string // name of the app icon in the asset catalog
+	MinVersion   string // deployment target, for tvOS
 }
 
 var projPbxprojTmpl = template.Must(template.New("projPbxproj").Parse(`// !$*UTF8*$!
@@ -550,7 +604,7 @@ var projPbxprojTmpl = template.Must(template.New("projPbxproj").Parse(`// !$*UTF
         CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
         CLANG_WARN_UNREACHABLE_CODE = YES;
         CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-        "CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "{{.Certificate}}";
+        "CODE_SIGN_IDENTITY[sdk={{.SDK}}*]" = "{{.Certificate}}";
         COPY_PHASE_STRIP = NO;
         DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
         ENABLE_NS_ASSERTIONS = NO;
@@ -563,12 +617,13 @@ var projPbxprojTmpl = template.Must(template.New("projPbxproj").Parse(`// !$*UTF
         GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
         GCC_WARN_UNUSED_FUNCTION = YES;
         GCC_WARN_UNUSED_VARIABLE = YES;
-        IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+        {{if .TV}}TVOS_DEPLOYMENT_TARGET = {{.MinVersion}};{{else}}IPHONEOS_DEPLOYMENT_TARGET = 15.0;{{end}}
         MTL_ENABLE_DEBUG_INFO = {{if .Debug}}YES{{else}}NO{{end}};
         PRODUCT_BUNDLE_IDENTIFIER = {{.BundleID}};
         PROVISIONING_PROFILE_SPECIFIER = "{{.Profile}}";
-        SDKROOT = iphoneos;
-        TARGETED_DEVICE_FAMILY = "1,2";
+        {{if .TV}}CODE_SIGN_STYLE = {{.Type}};{{end}}
+        SDKROOT = {{.SDK}};
+        TARGETED_DEVICE_FAMILY = "{{.DeviceFamily}}";
         VALIDATE_PRODUCT = YES;
         {{if not .BitcodeEnabled}}ENABLE_BITCODE = NO;{{end}}
       };
@@ -577,7 +632,7 @@ var projPbxprojTmpl = template.Must(template.New("projPbxproj").Parse(`// !$*UTF
     254BB8631B1FD08900C56DE9 /* Release */ = {
       isa = XCBuildConfiguration;
       buildSettings = {
-        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+        ASSETCATALOG_COMPILER_APPICON_NAME = "{{.AppIcon}}";
         INFOPLIST_FILE = main/Info.plist;
         LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
         PRODUCT_NAME = "$(TARGET_NAME)";

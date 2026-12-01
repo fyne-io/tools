@@ -93,7 +93,7 @@ func NewPackager() *Packager {
 //
 // Deprecated: Access to the individual cli commands are being removed.
 func (p *Packager) AddFlags() {
-	flag.StringVar(&p.os, "os", "", "The operating system to target (android, android/arm, android/arm64, android/amd64, android/386, darwin, freebsd, ios, linux, netbsd, openbsd, windows, wasm)")
+	flag.StringVar(&p.os, "os", "", "The operating system to target (android, android/arm, android/arm64, android/amd64, android/386, darwin, freebsd, ios, linux, netbsd, openbsd, tvos, windows, wasm)")
 	flag.StringVar(&p.exe, "executable", "", "Specify an existing binary instead of building before package")
 	flag.StringVar(&p.srcDir, "src", "", "The directory to package, if executable is not set")
 	flag.StringVar(&p.Name, "name", "", "The name of the application, default is the executable file name")
@@ -218,7 +218,7 @@ func (p *Packager) doPackage(runner runner) error {
 	}
 
 	switch {
-	case pkgUtil.IsMobile(p.os): // we don't use the normal build command for mobile so inject before gomobile...
+	case pkgUtil.IsGoMobile(p.os): // we don't use the normal build command for mobile so inject before gomobile...
 		close, err := injectMetadataIfPossible(p.dir, p.appData, createMetadataInitFile)
 		if err != nil {
 			fyne.LogError("Failed to inject metadata init file, omitting metadata", err)
@@ -257,7 +257,7 @@ func (p *Packager) doPackage(runner runner) error {
 		return p.packageWindows(tags)
 	case goos.IsAndroid(p.os):
 		return p.packageAndroid(p.os, tags)
-	case goos.IsIOS(p.os):
+	case goos.IsIOSLike(p.os):
 		return p.packageIOS(p.os, tags)
 	case goos.IsWASM(p.os):
 		return p.packageWasm()
@@ -296,7 +296,7 @@ func (p *Packager) validate() (err error) {
 	if p.srcDir == "" {
 		p.srcDir = baseDir
 	} else {
-		if p.os == "ios" || p.os == "android" {
+		if p.os == "ios" || p.os == "android" || goos.IsTVOS(p.os) {
 			return errors.New("parameter --source-dir is currently not supported for mobile builds. " +
 				"Change directory to the main package and try again")
 		}
@@ -339,7 +339,7 @@ func (p *Packager) validate() (err error) {
 		if pkgUtil.Exists(p.exe) { // the exe was not specified, assume stale
 			p.removeBuild([]string{p.exe})
 		}
-	} else if p.os == "ios" || p.os == "android" {
+	} else if p.os == "ios" || p.os == "android" || goos.IsTVOS(p.os) {
 		_, _ = fmt.Fprint(os.Stderr, "Parameter --executable is ignored for mobile builds.\n")
 	}
 
@@ -440,7 +440,7 @@ func validateAppID(appID, os, name string, release bool) (string, error) {
 	// old darwin compatibility
 	if os == goos.Darwin && appID == "" {
 		return "com.example." + name, nil
-	} else if os != goos.IOS && !pkgUtil.IsAndroid(os) && (os != goos.Windows || !release) {
+	} else if os != goos.IOS && !goos.IsTVOS(os) && !pkgUtil.IsAndroid(os) && (os != goos.Windows || !release) {
 		return appID, nil
 	}
 

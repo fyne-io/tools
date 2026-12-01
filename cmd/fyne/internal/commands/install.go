@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/tools/cmd/fyne/internal/goos"
 	"fyne.io/tools/cmd/fyne/internal/metadata"
 	"fyne.io/tools/cmd/fyne/internal/mobile"
 
@@ -63,7 +65,7 @@ func NewInstaller() *Installer {
 //
 // Deprecated: Access to the individual cli commands are being removed.
 func (i *Installer) AddFlags() {
-	flag.StringVar(&i.os, "os", "", "The mobile platform to target (android, android/arm, android/arm64, android/amd64, android/386, ios)")
+	flag.StringVar(&i.os, "os", "", "The mobile platform to target (android, android/arm, android/arm64, android/amd64, android/386, ios, tvos)")
 	flag.StringVar(&i.installDir, "dst", "", "A specific location to install to, rather than the OS default")
 	flag.StringVar(&i.icon, "icon", "Icon.png", "The name of the application icon file")
 	flag.StringVar(&i.AppID, "app-id", "", "For ios or darwin targets an app-id is required, for ios this must \nmatch a valid provisioning profile")
@@ -253,7 +255,7 @@ func (i *Installer) install() error {
 	p := i.Packager
 
 	if i.os != "" {
-		if pkgUtil.IsIOS(i.os) {
+		if pkgUtil.IsIOS(i.os) || goos.IsTVOS(i.os) {
 			return i.installIOS()
 		} else if strings.Index(i.os, "android") == 0 {
 			return i.installAndroid()
@@ -350,6 +352,8 @@ func (i *Installer) installIOS() error {
 		return i.runMobileInstall("ios-deploy", target, "--bundle")
 	case "iossimulator":
 		return i.installToIOSSimulator(target)
+	case goos.TVOS:
+		return i.installToTVOS(target)
 	default:
 		return fmt.Errorf("unsupported install target: %s", target)
 	}
@@ -384,6 +388,91 @@ func (i *Installer) validate() error {
 	i.Packager.tags = i.tags
 	i.Packager.verbose = i.verbose
 	return i.Packager.validate()
+}
+
+// installToTVOS installs the app on a paired Apple TV, there is no cable to
+// connect so the device is found over the network by XCode's devicectl.
+func (i *Installer) installToTVOS(target string) error {
+	device, name, err := findTVOSDevice()
+	if err != nil {
+		return err
+	}
+	if i.verbose {
+		fmt.Println("Installing", target, "on", name)
+	}
+
+	cmd := exec.Command("xcrun", "devicectl", "device", "install", "app", "--device", device, target)
+	if i.verbose {
+		cmd.Stderr = os.Stderr
+		cmd.Stdout = os.Stdout
+	}
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("failed to install on %s: %w", name, err)
+	}
+	return nil
+}
+
+// findTVOSDevice returns the identifier and name of the Apple TV to install on.
+// This is the first one that is paired with this computer, preferring one that is connected.
+func findTVOSDevice() (id, name string, err error) {
+	list, err := os.CreateTemp("", "fyne-devices-*.json")
+	if err != nil {
+		return "", "", err
+	}
+	_ = list.Close()
+	defer os.Remove(list.Name())
+
+	if out, err := exec.Command("xcrun", "devicectl", "list", "devices", "--json-output", list.Name()).CombinedOutput(); err != nil {
+		return "", "", fmt.Errorf("failed to list devices: %w\n%s", err, out)
+	}
+	data, err := os.ReadFile(list.Name())
+	if err != nil {
+		return "", "", err
+	}
+
+	return parseTVOSDevice(data)
+}
+
+func parseTVOSDevice(data []byte) (id, name string, err error) {
+	var devices struct {
+		Result struct {
+			Devices []struct {
+				Identifier           string
+				ConnectionProperties struct {
+					PairingState string
+					TunnelState  string
+				}
+				DeviceProperties struct {
+					Name string
+				}
+				HardwareProperties struct {
+					Platform string
+					Reality  string
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &devices); err != nil {
+		return "", "", fmt.Errorf("failed to read device list: %w", err)
+	}
+
+	for _, d := range devices.Result.Devices {
+		if d.HardwareProperties.Platform != "tvOS" || d.HardwareProperties.Reality != "physical" ||
+			d.ConnectionProperties.PairingState != "paired" {
+			continue
+		}
+
+		if d.ConnectionProperties.TunnelState == "connected" {
+			return d.Identifier, d.DeviceProperties.Name, nil
+		}
+		if id == "" {
+			id, name = d.Identifier, d.DeviceProperties.Name
+		}
+	}
+	if id == "" {
+		return "", "", errors.New("no paired Apple TV found, pair one in the XCode \"Devices and Simulators\" window")
+	}
+	return id, name, nil
 }
 
 func (i *Installer) installToIOSSimulator(target string) error {

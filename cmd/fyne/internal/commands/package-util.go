@@ -22,7 +22,7 @@ type packagerUtil interface {
 
 	IsAndroid(os string) bool
 	IsIOS(os string) bool
-	IsMobile(os string) bool
+	IsGoMobile(os string) bool
 }
 
 type defaultUtil struct{}
@@ -75,8 +75,8 @@ func (d defaultUtil) IsIOS(os string) bool {
 	return goos.IsIOS(os)
 }
 
-func (d defaultUtil) IsMobile(os string) bool {
-	return goos.IsMobile(os)
+func (d defaultUtil) IsGoMobile(os string) bool {
+	return goos.IsGoMobile(os)
 }
 
 var pkgUtil packagerUtil

@@ -31,6 +31,7 @@ var (
 		"android":      {"arm", "arm64", "386", "amd64"},
 		"ios":          {"arm64"},
 		"iossimulator": {"arm64", "amd64"},
+		"tvos":         {"arm64"},
 	}
 	//revive:enable:add-constant
 
@@ -194,7 +195,7 @@ func envInit() (err error) {
 		}
 	}
 
-	if !xcodeAvailable() || !goos.IsIOS(buildTarget) {
+	if !xcodeAvailable() || !goos.IsIOSLike(buildTarget) {
 		return nil
 	}
 
@@ -212,6 +213,9 @@ func envInit() (err error) {
 			if buildTarget == goos.IOS {
 				clang, cflags, err = envClang("iphoneos")
 				cflags += " -miphoneos-version-min=" + buildIOSVersion
+			} else if buildTarget == goos.TVOS {
+				clang, cflags, err = envClang("appletvos")
+				cflags += " -mtvos-version-min=" + buildIOSVersion
 			} else { // iossimulator
 				clang, cflags, err = envClang("iphonesimulator")
 				cflags += " -mios-simulator-version-min=" + buildIOSVersion

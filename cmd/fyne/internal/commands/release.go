@@ -411,7 +411,7 @@ func (r *Releaser) validate() error {
 		return err
 	}
 
-	if pkgUtil.IsMobile(r.os) || r.os == goos.Windows {
+	if pkgUtil.IsGoMobile(r.os) || r.os == goos.Windows {
 		if r.AppVersion == "" { // Here it is required, if provided then package validate will check format
 			return errors.New("missing required --app-version parameter")
 		}

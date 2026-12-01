@@ -264,7 +264,7 @@ func Test_PackageWasm(t *testing.T) {
 
 	pkgUtil = mockUtil{}
 
-	utilIsMobileMock = func(_ string) bool {
+	utilIsGoMobileMock = func(_ string) bool {
 		return false
 	}
 
