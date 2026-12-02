@@ -30,7 +30,6 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 	capabilities metadata.Capabilities, icon string, splash *metadata.Splash,
 ) (map[string]bool, error) {
 	tv := goos.IsTVOS(buildTarget)
-	src := pkg.PkgPath
 	buildO = rfc1034Label(appName) + ".app"
 	// Detect the team ID
 	teamID, err := DetectIOSTeamID(cert)
@@ -38,7 +37,74 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		return nil, fmt.Errorf("failed to look up certificate %s: %s", cert, err.Error())
 	}
 
-	projPbxproj := new(bytes.Buffer)
+	projData := iosProjectData(bundleID, cert, profile, teamID, release, tv)
+	name := strings.Title(appName) //lint:ignore SA1019 It is fine for our uses.
+	plistData := infoplistTmplData{
+		BundleID: bundleID,
+		Name:     name,
+		Version:  version,
+		Build:    build,
+		Legacy:   len(allArchs["ios"]) > 2 && !tv,
+		TV:       tv,
+
+		Microphone:      capabilities.Microphone,
+		MicrophoneUsage: capabilities.MicrophoneUsageText(name),
+	}
+	if err := writeIOSProjectFiles(projData, plistData); err != nil {
+		return nil, err
+	}
+
+	nmpkgs, err := buildIOSBinaries(pkg.PkgPath, archs)
+	if err != nil {
+		return nil, err
+	}
+
+	// TODO(jbd): Set the launcher icon.
+	if err := iosCopyAssets(pkg, tmpdir); err != nil {
+		return nil, err
+	}
+
+	if tv && !buildN {
+		// The icons of a tvOS app are compiled by XCode so that they are part of the signed app.
+		background := ""
+		if splash != nil {
+			background = splash.Background
+		}
+		if err := writeTVOSAssets(filepath.Join(tmpdir, "main", "Images.xcassets"), icon, background); err != nil {
+			return nil, fmt.Errorf("failed to create tvOS icons: %w", err)
+		}
+	}
+
+	// Build and move the release build to the output directory.
+	cmd := exec.Command("xcrun",
+		"xcodebuild",
+		"-configuration", "Release",
+		"-project", tmpdir+"/main.xcodeproj",
+		"-allowProvisioningUpdates",
+		"DEVELOPMENT_TEAM="+teamID,
+	)
+	if err := runCmd(cmd); err != nil {
+		return nil, err
+	}
+
+	if err := moveIOSApp(pkg, projData.SDK); err != nil {
+		return nil, err
+	}
+
+	// Use codesign to remove the codesign certificate for the built application
+	// so that it can run in iOS simulator.
+	if buildTarget == "iossimulator" || buildTarget == "tvossimulator" {
+		if out, err := exec.Command("codesign", "--force", "--sign", "-", buildO).CombinedOutput(); err != nil {
+			printcmd("codesign --force --sign --keychain %s\n%s", buildO, out)
+			return nil, err
+		}
+	}
+
+	return nmpkgs, nil
+}
+
+// iosProjectData works out the XCode project settings for the current build target.
+func iosProjectData(bundleID, cert, profile, teamID string, release, tv bool) projPbxprojTmplData {
 	projData := projPbxprojTmplData{
 		BitcodeEnabled: bitcodeEnabled,
 		BundleID:       bundleID,
@@ -70,54 +136,55 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 		projData.Profile = ""
 		projData.Type = "Automatic"
 	}
+	return projData
+}
+
+// writeIOSProjectFiles generates the XCode project, Info.plist and (for iOS) the
+// app icon catalog description into the temporary build directory.
+func writeIOSProjectFiles(projData projPbxprojTmplData, plistData infoplistTmplData) error {
+	projPbxproj := new(bytes.Buffer)
 	if err := projPbxprojTmpl.Execute(projPbxproj, projData); err != nil {
-		return nil, err
+		return err
 	}
 
-	name := strings.Title(appName) //lint:ignore SA1019 It is fine for our uses.
 	infoplist := new(bytes.Buffer)
-	if err := infoplistTmpl.Execute(infoplist, infoplistTmplData{
-		BundleID: bundleID,
-		Name:     name,
-		Version:  version,
-		Build:    build,
-		Legacy:   len(allArchs["ios"]) > 2 && !tv,
-		TV:       tv,
-
-		Microphone:      capabilities.Microphone,
-		MicrophoneUsage: capabilities.MicrophoneUsageText(name),
-	}); err != nil {
-		return nil, err
+	if err := infoplistTmpl.Execute(infoplist, plistData); err != nil {
+		return err
 	}
 
-	files := []struct {
+	type projectFile struct {
 		name     string
 		contents []byte
-	}{
+	}
+	files := []projectFile{
 		{tmpdir + "/main.xcodeproj/project.pbxproj", projPbxproj.Bytes()},
 		{tmpdir + "/main/Info.plist", infoplist.Bytes()},
 	}
-	if !tv {
-		files = append(files, struct {
-			name     string
-			contents []byte
-		}{tmpdir + "/main/Images.xcassets/AppIcon.appiconset/Contents.json", []byte(contentsJSON)})
+	if !projData.TV {
+		files = append(files, projectFile{
+			tmpdir + "/main/Images.xcassets/AppIcon.appiconset/Contents.json", []byte(contentsJSON),
+		})
 	}
 
 	for _, file := range files {
 		if err := mkdir(filepath.Dir(file.name)); err != nil {
-			return nil, err
+			return err
 		}
 		if buildX {
 			printcmd("echo \"%s\" > %s", file.contents, file.name)
 		}
 		if !buildN {
 			if err := os.WriteFile(file.name, file.contents, util.PermUserRead|util.PermUserWrite); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
+	return nil
+}
 
+// buildIOSBinaries compiles src for each of the archs and combines the results into
+// a single binary, returning the packages that were found in the first one built.
+func buildIOSBinaries(src string, archs []string) (map[string]bool, error) {
 	// We are using lipo tool to build multiarchitecture binaries.
 	cmd := exec.Command(
 		"xcrun", "lipo",
@@ -148,37 +215,11 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 	if err := runCmd(cmd); err != nil {
 		return nil, err
 	}
+	return nmpkgs, nil
+}
 
-	// TODO(jbd): Set the launcher icon.
-	if err := iosCopyAssets(pkg, tmpdir); err != nil {
-		return nil, err
-	}
-
-	if tv && !buildN {
-		// The icons of a tvOS app are compiled by XCode so that they are part of the signed app.
-		background := ""
-		if splash != nil {
-			background = splash.Background
-		}
-		if err := writeTVOSAssets(filepath.Join(tmpdir, "main", "Images.xcassets"), icon, background); err != nil {
-			return nil, fmt.Errorf("failed to create tvOS icons: %w", err)
-		}
-	}
-
-	// Build and move the release build to the output directory.
-	cmdStrings := []string{
-		"xcodebuild",
-		"-configuration", "Release",
-		"-project", tmpdir + "/main.xcodeproj",
-		"-allowProvisioningUpdates",
-		"DEVELOPMENT_TEAM=" + teamID,
-	}
-
-	cmd = exec.Command("xcrun", cmdStrings...)
-	if err := runCmd(cmd); err != nil {
-		return nil, err
-	}
-
+// moveIOSApp moves the app that XCode built for sdk to the requested output location.
+func moveIOSApp(pkg *packages.Package, sdk string) error {
 	// TODO(jbd): Fallback to copying if renaming fails.
 	if buildO == "" {
 		n := pkg.PkgPath
@@ -186,40 +227,29 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 			// use cwd name
 			cwd, err := os.Getwd()
 			if err != nil {
-				return nil, fmt.Errorf("cannot create .app; cannot get the current working dir: %v", err)
+				return fmt.Errorf("cannot create .app; cannot get the current working dir: %v", err)
 			}
 			n = cwd
 		}
 		n = path.Base(n)
 		buildO = n + ".app"
 	}
-	builtApp := tmpdir + "/build/Release-" + projData.SDK + "/main.app"
+	builtApp := tmpdir + "/build/Release-" + sdk + "/main.app"
 	if buildX {
 		printcmd("mv %s %s", builtApp, buildO)
 	}
 	if buildVerbose {
 		printcmd("Packaging %s", buildO)
 	}
-	if !buildN {
-		// if output already exists, remove.
-		if err := os.RemoveAll(buildO); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(builtApp, buildO); err != nil {
-			return nil, err
-		}
+	if buildN {
+		return nil
 	}
 
-	// Use codesign to remove the codesign certificate for the built application
-	// so that it can run in iOS simulator.
-	if buildTarget == "iossimulator" || buildTarget == "tvossimulator" {
-		if out, err := exec.Command("codesign", "--force", "--sign", "-", buildO).CombinedOutput(); err != nil {
-			printcmd("codesign --force --sign --keychain %s\n%s", buildO, out)
-			return nil, err
-		}
+	// if output already exists, remove.
+	if err := os.RemoveAll(buildO); err != nil {
+		return err
 	}
-
-	return nmpkgs, nil
+	return os.Rename(builtApp, buildO)
 }
 
 // DetectIOSTeamID finds the team ID used by the app certificates.
