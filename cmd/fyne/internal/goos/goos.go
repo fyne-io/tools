@@ -14,6 +14,7 @@ const (
 	Linux      = "linux"
 	NetBSD     = "netbsd"
 	OpenBSD    = "openbsd"
+	TVOS       = "tvos"
 	WASM       = "wasm"
 	Web        = "web"
 	Windows    = "windows"
@@ -34,9 +35,20 @@ func IsIOS(os string) bool {
 	return strings.HasPrefix(os, "ios")
 }
 
-// IsMobile returns true if the given os parameter represents a platform handled by gomobile.
-func IsMobile(os string) bool {
-	return IsIOS(os) || IsAndroid(os)
+// IsTVOS returns true if the given os parameter represents one of the tvOS (Apple TV) targets (tvos, tvossimulator)
+func IsTVOS(os string) bool {
+	return strings.HasPrefix(os, "tvos")
+}
+
+// IsIOSLike returns true if the given os parameter represents a target that is
+// built and packaged in the same way as an iOS app (iPhone, iPad, AppleTV).
+func IsIOSLike(os string) bool {
+	return IsIOS(os) || IsTVOS(os)
+}
+
+// IsGoMobile returns true if the given os parameter represents a platform handled by gomobile.
+func IsGoMobile(os string) bool {
+	return IsIOSLike(os) || IsAndroid(os)
 }
 
 // IsAndroid returns true if the given os parameter represents one of the Android targets.

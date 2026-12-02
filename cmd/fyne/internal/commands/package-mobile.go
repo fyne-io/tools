@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/tools/cmd/fyne/internal/goos"
 	"fyne.io/tools/cmd/fyne/internal/mobile"
 	"fyne.io/tools/cmd/fyne/internal/templates"
 	"fyne.io/tools/cmd/fyne/internal/util"
@@ -37,6 +38,9 @@ func (p *Packager) packageIOS(target string, tags []string) error {
 		p.certificate, p.profile, tags, "", "", "", p.verbose, p.Capabilities, nil)
 	if err != nil {
 		return err
+	}
+	if goos.IsTVOS(target) {
+		return nil // the icons for tvOS are part of the build, so that they are signed with the app
 	}
 
 	assetDir := pkgUtil.EnsureSubDir(p.dir, "Images.xcassets")

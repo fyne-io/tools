@@ -23,9 +23,9 @@ var (
 )
 
 var (
-	utilIsAndroidMock func(os string) bool
-	utilIsIOSMock     func(os string) bool
-	utilIsMobileMock  func(os string) bool
+	utilIsAndroidMock  func(os string) bool
+	utilIsIOSMock      func(os string) bool
+	utilIsGoMobileMock func(os string) bool
 )
 
 type mockUtil struct{}
@@ -184,6 +184,6 @@ func (m mockUtil) IsIOS(os string) bool {
 	return utilIsIOSMock(os)
 }
 
-func (m mockUtil) IsMobile(os string) bool {
-	return utilIsMobileMock(os)
+func (m mockUtil) IsGoMobile(os string) bool {
+	return utilIsGoMobileMock(os)
 }

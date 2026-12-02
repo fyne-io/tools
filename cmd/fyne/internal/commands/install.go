@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/tools/cmd/fyne/internal/goos"
 	"fyne.io/tools/cmd/fyne/internal/metadata"
 	"fyne.io/tools/cmd/fyne/internal/mobile"
 
@@ -63,7 +64,7 @@ func NewInstaller() *Installer {
 //
 // Deprecated: Access to the individual cli commands are being removed.
 func (i *Installer) AddFlags() {
-	flag.StringVar(&i.os, "os", "", "The mobile platform to target (android, android/arm, android/arm64, android/amd64, android/386, ios)")
+	flag.StringVar(&i.os, "os", "", "The mobile platform to target (android, android/arm, android/arm64, android/amd64, android/386, ios, tvos)")
 	flag.StringVar(&i.installDir, "dst", "", "A specific location to install to, rather than the OS default")
 	flag.StringVar(&i.icon, "icon", "Icon.png", "The name of the application icon file")
 	flag.StringVar(&i.AppID, "app-id", "", "For ios or darwin targets an app-id is required, for ios this must \nmatch a valid provisioning profile")
@@ -253,7 +254,7 @@ func (i *Installer) install() error {
 	p := i.Packager
 
 	if i.os != "" {
-		if pkgUtil.IsIOS(i.os) {
+		if pkgUtil.IsIOS(i.os) || goos.IsTVOS(i.os) {
 			return i.installIOS()
 		} else if strings.Index(i.os, "android") == 0 {
 			return i.installAndroid()
@@ -350,6 +351,10 @@ func (i *Installer) installIOS() error {
 		return i.runMobileInstall("ios-deploy", target, "--bundle")
 	case "iossimulator":
 		return i.installToIOSSimulator(target)
+	case goos.TVOS:
+		return i.installToTVOS(target, false)
+	case "tvossimulator":
+		return i.installToTVOS(target, true)
 	default:
 		return fmt.Errorf("unsupported install target: %s", target)
 	}

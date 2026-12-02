@@ -28,9 +28,11 @@ var (
 
 	//revive:disable:add-constant
 	allArchs = map[string][]string{
-		"android":      {"arm", "arm64", "386", "amd64"},
-		"ios":          {"arm64"},
-		"iossimulator": {"arm64", "amd64"},
+		"android":       {"arm", "arm64", "386", "amd64"},
+		"ios":           {"arm64"},
+		"iossimulator":  {"arm64", "amd64"},
+		"tvos":          {"arm64"},
+		"tvossimulator": {"arm64", "amd64"},
 	}
 	//revive:enable:add-constant
 
@@ -194,7 +196,7 @@ func envInit() (err error) {
 		}
 	}
 
-	if !xcodeAvailable() || !goos.IsIOS(buildTarget) {
+	if !xcodeAvailable() || !goos.IsIOSLike(buildTarget) {
 		return nil
 	}
 
@@ -209,16 +211,24 @@ func envInit() (err error) {
 			env = append(env, "GOARM=7")
 			fallthrough
 		case "arm64":
-			if buildTarget == goos.IOS {
-				clang, cflags, err = envClang("iphoneos")
-				cflags += " -miphoneos-version-min=" + buildIOSVersion
-			} else { // iossimulator
-				clang, cflags, err = envClang("iphonesimulator")
-				cflags += " -mios-simulator-version-min=" + buildIOSVersion
+			sdk, minVersion := "iphonesimulator", "-mios-simulator-version-min="
+			switch buildTarget {
+			case goos.IOS:
+				sdk, minVersion = "iphoneos", "-miphoneos-version-min="
+			case goos.TVOS:
+				sdk, minVersion = "appletvos", "-mtvos-version-min="
+			case "tvossimulator":
+				sdk, minVersion = "appletvsimulator", "-mtvos-simulator-version-min="
 			}
+			clang, cflags, err = envClang(sdk)
+			cflags += " " + minVersion + buildIOSVersion
 		case "386", "amd64":
-			clang, cflags, err = envClang("iphonesimulator")
-			cflags += " -mios-simulator-version-min=" + buildIOSVersion
+			sdk, minVersion := "iphonesimulator", "-mios-simulator-version-min="
+			if buildTarget == "tvossimulator" {
+				sdk, minVersion = "appletvsimulator", "-mtvos-simulator-version-min="
+			}
+			clang, cflags, err = envClang(sdk)
+			cflags += " " + minVersion + buildIOSVersion
 		default:
 			panic(fmt.Errorf("unknown GOARCH: %q", arch))
 		}
