@@ -18,6 +18,7 @@ type unixData struct {
 	AppID          string
 	Exec           string
 	Icon           string
+	IconSVG        string
 	Local          string
 	GenericName    string
 	Categories     string
@@ -70,6 +71,20 @@ func (p *Packager) packageUNIX() error {
 		return fmt.Errorf("failed to copy icon: %w", err)
 	}
 
+	// a vector icon is found through the icon theme in preference to the bitmap in pixmaps
+	svgName := ""
+	if p.svgIcon != "" {
+		svgDir := shareDir
+		for _, name := range []string{"icons", "hicolor", "scalable", "apps"} {
+			svgDir = pkgUtil.EnsureSubDir(svgDir, name)
+		}
+		svgName = appIDOrName + ".svg"
+		err = pkgUtil.CopyFile(p.svgIcon, filepath.Join(svgDir, svgName))
+		if err != nil {
+			return fmt.Errorf("failed to copy SVG icon: %w", err)
+		}
+	}
+
 	mimes := ""
 	openWith := ""
 	if p.CanOpen != nil && p.CanOpen.MimeTypes != "" {
@@ -105,6 +120,7 @@ func (p *Packager) packageUNIX() error {
 		AppID:          p.AppID,
 		Exec:           filepath.Base(p.exe) + openWith,
 		Icon:           appIDOrName,
+		IconSVG:        svgName,
 		Local:          local,
 		GenericName:    linuxBSD.GenericName,
 		Keywords:       formatDesktopFileList(linuxBSD.Keywords),
