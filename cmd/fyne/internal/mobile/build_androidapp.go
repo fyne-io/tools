@@ -38,6 +38,7 @@ type manifestTmplData struct {
 	Icon         bool
 	Microphone   bool
 	Splash       bool
+	MimeTypes    []string
 }
 
 const (
@@ -47,7 +48,7 @@ const (
 
 func goAndroidBuild(pkg *packages.Package, bundleID string, androidArchs []string,
 	iconPath, appName, version string, build, target int, release bool, iconFG, iconBG, iconMono string,
-	capabilities metadata.Capabilities, splash *metadata.Splash,
+	capabilities metadata.Capabilities, splash *metadata.Splash, canOpen *metadata.CanOpen,
 ) (map[string]bool, error) {
 	var env []string
 	if release { // Google Play Store requires 16K alignment
@@ -72,7 +73,7 @@ func goAndroidBuild(pkg *packages.Package, bundleID string, androidArchs []strin
 		}
 
 		manifestData, err = generateAndroidManifest(dir, bundleID, appName, libName, version, build,
-			iconPath, iconFG, iconBG, iconMono, capabilities, splash)
+			iconPath, iconFG, iconBG, iconMono, capabilities, splash, canOpen)
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +181,7 @@ func goAndroidBuild(pkg *packages.Package, bundleID string, androidArchs []strin
 // generateAndroidManifest renders the AndroidManifest.xml template for an app that does not provide its own.
 // The icon and splash screen resources are declared in the manifest when the source images are available.
 func generateAndroidManifest(dir, bundleID, appName, libName, version string, build int,
-	iconPath, iconFG, iconBG, iconMono string, capabilities metadata.Capabilities, splash *metadata.Splash,
+	iconPath, iconFG, iconBG, iconMono string, capabilities metadata.Capabilities, splash *metadata.Splash, canOpen *metadata.CanOpen,
 ) ([]byte, error) {
 	foreground, _, _ := detectAdaptiveIcons(dir, iconFG, iconBG, iconMono)
 	adaptive := foreground != "" && util.Exists(foreground)
@@ -199,6 +200,7 @@ func generateAndroidManifest(dir, bundleID, appName, libName, version string, bu
 		Icon:         adaptive || hasSplash,
 		Microphone:   capabilities.Microphone,
 		Splash:       hasSplash,
+		MimeTypes:    canOpen.MimeTypeList(),
 	})
 	if err != nil {
 		return nil, err

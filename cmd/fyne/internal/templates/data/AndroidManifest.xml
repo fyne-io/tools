@@ -16,6 +16,17 @@
 			<action android:name="android.intent.action.MAIN" />
 			<category android:name="android.intent.category.LAUNCHER" />
 		</intent-filter>
+		{{- if .MimeTypes}}
+		<intent-filter>
+			<action android:name="android.intent.action.VIEW" />
+			<category android:name="android.intent.category.DEFAULT" />
+			<data android:scheme="content" />
+			<data android:scheme="file" />
+			{{- range .MimeTypes}}
+			<data android:mimeType="{{html .}}" />
+			{{- end}}
+		</intent-filter>
+		{{- end}}
 	</activity>
 
 	<receiver android:name="org.golang.app.FyneNotificationReceiver"

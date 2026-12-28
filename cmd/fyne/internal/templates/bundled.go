@@ -8,6 +8,9 @@ var androidManifestXML string
 //go:embed data/Info.plist
 var infoPlist string
 
+//go:embed data/documenttypes.plist
+var documentTypesPlist string
+
 //go:embed data/Makefile
 var makefile string
 
