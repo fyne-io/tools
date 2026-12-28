@@ -72,6 +72,7 @@ func Package() *cli.Command {
 type Packager struct {
 	*appData
 	srcDir, dir, exe, os           string
+	svgIcon                        string // the original icon when it is an SVG, p.icon is then a rasterised copy
 	install, release, distribution bool
 	certificate, profile           string // optional flags for releasing
 	tags, category                 string
@@ -352,7 +353,14 @@ func (p *Packager) validate() (err error) {
 	if !pkgUtil.Exists(p.icon) {
 		return errors.New("Missing application icon at \"" + p.icon + "\"")
 	}
-	if strings.ToLower(filepath.Ext(p.icon)) != ".png" {
+	if util.IsSVG(p.icon) {
+		tmp, err := p.rasteriseIcon(p.icon)
+		if err != nil {
+			return err
+		}
+		p.svgIcon = p.icon
+		p.icon = tmp
+	} else if strings.ToLower(filepath.Ext(p.icon)) != ".png" {
 		tmp, err := p.normaliseIcon(p.icon)
 		if err != nil {
 			return err
@@ -434,6 +442,25 @@ func (p *Packager) normaliseIcon(path string) (string, error) {
 
 	err = png.Encode(out, srcImg)
 	return tmpPath, err
+}
+
+// svgIconSize is the pixel size that an SVG icon is rasterised to, the largest that any platform asks for.
+const svgIconSize = 1024
+
+// rasteriseIcon renders an SVG icon to a PNG for the platforms and tools that need a bitmap.
+// Successful conversion will return a path to the new file.
+func (p *Packager) rasteriseIcon(path string) (string, error) {
+	out, err := os.CreateTemp(p.tempDir, "fyne-ico-*.png")
+	if err != nil {
+		return "", fmt.Errorf("failed to open image output file: %w", err)
+	}
+	tmpPath := out.Name()
+	_ = out.Close()
+
+	if err = util.WriteSVGAsPNG(path, tmpPath, svgIconSize); err != nil {
+		return "", err
+	}
+	return tmpPath, nil
 }
 
 func validateAppID(appID, os, name string, release bool) (string, error) {

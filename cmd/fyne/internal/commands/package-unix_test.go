@@ -117,3 +117,18 @@ func TestPackageLinux(t *testing.T) {
 	assert.NoError(t, cmd.Run(), "show archive")
 	assert.Equal(t, testAppTarFiles, buf.String())
 }
+
+func TestMakefileSVGIcon(t *testing.T) {
+	tplData := unixData{Name: "Testing", Exec: "tester", Icon: "Testing.png"}
+	buf := &bytes.Buffer{}
+
+	assert.Nil(t, templates.MakefileUNIX.Execute(buf, tplData))
+	assert.NotContains(t, buf.String(), "scalable")
+
+	tplData.IconSVG = "Testing.svg"
+	buf.Reset()
+	assert.Nil(t, templates.MakefileUNIX.Execute(buf, tplData))
+	assert.Contains(t, buf.String(), `IconSVG := "Testing.svg"`)
+	assert.Contains(t, buf.String(), "$(DESTDIR)$(PREFIX)/$(ScalableDir)/$(IconSVG)")
+	assert.Contains(t, buf.String(), "$(DESTDIR)$(HOME)/.local/$(ScalableDir)/$(IconSVG)")
+}
