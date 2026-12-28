@@ -38,6 +38,9 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>{{html .MicrophoneUsage}}</string>
 	{{- end}}
+	{{- if .DocumentTypes}}
+{{.DocumentTypes}}
+	{{- end}}
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.{{.Category}}</string>
 	<key>LSMinimumSystemVersion</key>

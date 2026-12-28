@@ -10,12 +10,26 @@
 		android:label="{{.Name}}"
 		android:configChanges="orientation|keyboardHidden|uiMode"
 		android:exported="true"
+		{{- if .MimeTypes}}
+		android:launchMode="singleTask"
+		{{- end}}
 		android:theme="{{if .Splash}}@style/SplashTheme{{else}}@android:style/Theme{{end}}">
 		<meta-data android:name="android.app.lib_name" android:value="{{.LibName}}" />
 		<intent-filter>
 			<action android:name="android.intent.action.MAIN" />
 			<category android:name="android.intent.category.LAUNCHER" />
 		</intent-filter>
+		{{- if .MimeTypes}}
+		<intent-filter>
+			<action android:name="android.intent.action.VIEW" />
+			<category android:name="android.intent.category.DEFAULT" />
+			<data android:scheme="content" />
+			<data android:scheme="file" />
+			{{- range .MimeTypes}}
+			<data android:mimeType="{{html .}}" />
+			{{- end}}
+		</intent-filter>
+		{{- end}}
 	</activity>
 
 	<receiver android:name="org.golang.app.FyneNotificationReceiver"

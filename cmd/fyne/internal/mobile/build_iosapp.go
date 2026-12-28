@@ -21,12 +21,13 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"fyne.io/tools/cmd/fyne/internal/metadata"
+	"fyne.io/tools/cmd/fyne/internal/templates"
 	"fyne.io/tools/cmd/fyne/internal/util"
 )
 
 func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 	appName, version string, build int, release bool, cert, profile string,
-	capabilities metadata.Capabilities,
+	capabilities metadata.Capabilities, canOpen *metadata.CanOpen,
 ) (map[string]bool, error) {
 	src := pkg.PkgPath
 	buildO = rfc1034Label(appName) + ".app"
@@ -55,6 +56,10 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 	}
 
 	name := strings.Title(appName) //lint:ignore SA1019 It is fine for our uses.
+	documentTypes, err := templates.DocumentTypesPlist(canOpen.AppleDocumentTypes(bundleID, name))
+	if err != nil {
+		return nil, err
+	}
 	infoplist := new(bytes.Buffer)
 	if err := infoplistTmpl.Execute(infoplist, infoplistTmplData{
 		BundleID: bundleID,
@@ -65,6 +70,7 @@ func goIOSBuild(pkg *packages.Package, bundleID string, archs []string,
 
 		Microphone:      capabilities.Microphone,
 		MicrophoneUsage: capabilities.MicrophoneUsageText(name),
+		DocumentTypes:   documentTypes,
 	}); err != nil {
 		return nil, err
 	}
@@ -296,6 +302,8 @@ type infoplistTmplData struct {
 
 	Microphone      bool
 	MicrophoneUsage string
+	// DocumentTypes is the rendered plist content listing what the app can open, empty if nothing.
+	DocumentTypes string
 }
 
 var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version="1.0" encoding="UTF-8"?>
@@ -350,6 +358,11 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
 {{- if .Microphone}}
   <key>NSMicrophoneUsageDescription</key>
   <string>{{html .MicrophoneUsage}}</string>
+{{- end}}
+{{- if .DocumentTypes}}
+{{.DocumentTypes}}
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
 {{- end}}
   <key>LSRequiresIPhoneOS</key>
   <true/>

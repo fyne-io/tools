@@ -1,0 +1,45 @@
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>{{html .Name}}</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				{{- range .ContentTypes}}
+				<string>{{html .}}</string>
+				{{- end}}
+			</array>
+		</dict>
+	</array>
+	{{- if .Imported}}
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		{{- range .Imported}}
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>{{html .Identifier}}</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.mime-type</key>
+				<string>{{html .MimeType}}</string>
+				{{- if .Extensions}}
+				<key>public.filename-extension</key>
+				<array>
+					{{- range .Extensions}}
+					<string>{{html .}}</string>
+					{{- end}}
+				</array>
+				{{- end}}
+			</dict>
+		</dict>
+		{{- end}}
+	</array>
+	{{- end}}

@@ -1,6 +1,11 @@
 package templates
 
-import "text/template"
+import (
+	"strings"
+	"text/template"
+
+	"fyne.io/tools/cmd/fyne/internal/metadata"
+)
 
 var (
 	// MakefileUNIX is the template for the makefile on UNIX systems like Linux and BSD
@@ -36,6 +41,9 @@ var (
 	// InfoPlistDarwin is the manifest file for darwin packaging
 	InfoPlistDarwin = template.Must(template.New("InfoPlist").Parse(infoPlist))
 
+	// DocumentTypesApple is the part of an Info.plist that lists the content an app can open on macOS and iOS
+	DocumentTypesApple = template.Must(template.New("DocumentTypes").Parse(documentTypesPlist))
+
 	// XCAssetsDarwin is the Contents.json file for darwin xcassets bundle
 	XCAssetsDarwin = template.Must(template.New("XCAssets").Parse(xcassetsJSON))
 
@@ -60,3 +68,17 @@ var (
 	// WebGLDebugJs is the content of https://raw.githubusercontent.com/KhronosGroup/WebGLDeveloperTools/b42e702487d02d5278814e0fe2e2888d234893e6/src/debug/webgl-debug.js
 	WebGLDebugJs = webGLDebug
 )
+
+// DocumentTypesPlist renders the Info.plist entries that associate an app with the content it can open.
+// The result is empty when there are no types, and ends without a newline so it can be placed on its own line.
+func DocumentTypesPlist(types *metadata.AppleDocumentTypes) (string, error) {
+	if types == nil {
+		return "", nil
+	}
+
+	buf := &strings.Builder{}
+	if err := DocumentTypesApple.Execute(buf, types); err != nil {
+		return "", err
+	}
+	return strings.TrimRight(buf.String(), "\n"), nil
+}

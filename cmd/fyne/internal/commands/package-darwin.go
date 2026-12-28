@@ -25,6 +25,8 @@ type darwinData struct {
 	Microphone    bool
 
 	MicrophoneUsage string
+	// DocumentTypes is the rendered plist content listing what the app can open, empty if nothing.
+	DocumentTypes string
 }
 
 func darwinLangs(langs []string) []string {
@@ -59,6 +61,10 @@ func (p *Packager) packageDarwin() (err error) {
 		Name: p.Name, ExeName: exeName, AppID: p.AppID, Version: p.AppVersion, Build: p.AppBuild,
 		Category: strings.ToLower(p.category), Languages: darwinLangs(p.langs),
 		Microphone: p.Capabilities.Microphone, MicrophoneUsage: p.Capabilities.MicrophoneUsageText(p.Name),
+	}
+	tplData.DocumentTypes, err = templates.DocumentTypesPlist(p.CanOpen.AppleDocumentTypes(p.AppID, p.Name))
+	if err != nil {
+		return fmt.Errorf("failed to write document types template: %w", err)
 	}
 	if err := templates.InfoPlistDarwin.Execute(infoFile, tplData); err != nil {
 		return fmt.Errorf("failed to write plist template: %w", err)
