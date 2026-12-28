@@ -362,7 +362,7 @@ var infoplistTmpl = template.Must(template.New("infoplist").Parse(`<?xml version
 {{- if .DocumentTypes}}
 {{.DocumentTypes}}
   <key>LSSupportsOpeningDocumentsInPlace</key>
-  <false/>
+  <true/>
 {{- end}}
   <key>LSRequiresIPhoneOS</key>
   <true/>
