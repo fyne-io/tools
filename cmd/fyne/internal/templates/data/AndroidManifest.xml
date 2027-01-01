@@ -20,6 +20,10 @@
 
 	<receiver android:name="org.golang.app.FyneNotificationReceiver"
 			  android:exported="false" />
+	<provider android:name="org.golang.app.FyneShareProvider"
+			  android:authorities="{{.JavaPkgPath}}.fyneshare"
+			  android:exported="false"
+			  android:grantUriPermissions="true" />
 	</application>
 
 	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
