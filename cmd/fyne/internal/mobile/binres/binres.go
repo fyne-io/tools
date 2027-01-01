@@ -495,8 +495,9 @@ func resolveElements(elms []*Element, pool, bxPool *Pool) {
 				b := el.attrs[j].Name.Resolve(bxPool)
 				return a < b
 			})
-		} else if el.Name.Resolve(bxPool) == "activity" {
-			// As above the android manifest seems to be very delicate - name must be first then exported before configChanges
+		} else if el.Name.Resolve(bxPool) == "activity" || el.Name.Resolve(bxPool) == "provider" {
+			// As above the android manifest seems to be very delicate - name must be first then exported before configChanges.
+			// For a provider this also places exported before authorities, so the attributes are in resource ID order.
 			sort.Slice(el.attrs, func(i, j int) bool {
 				a := el.attrs[i].Name.Resolve(bxPool)
 				if a == "name" {
